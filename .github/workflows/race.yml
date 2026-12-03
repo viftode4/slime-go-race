@@ -1,0 +1,37 @@
+name: race
+on:
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: 'JSON list of owner/name'
+        default: '["golang/net","grpc/grpc-go","etcd-io/etcd","google/go-cmp"]'
+      count:
+        default: '3'
+jobs:
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: ${{ fromJson(inputs.repos) }}
+    steps:
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - name: test
+        env:
+          K: ${{ secrets.OUTKEY }}
+        run: |
+          set +e
+          git clone -q --depth 1 https://github.com/${{ matrix.repo }} src
+          cd src
+          go test -race -count=${{ inputs.count }} -timeout 20m ./... > ../out.txt 2>&1
+          echo "exit=$?" >> ../out.txt
+          cd ..
+          grep -c "WARNING: DATA RACE" out.txt > tally.txt
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K -in out.txt -out out.enc
+          echo "races: $(cat tally.txt)" > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ strategy.job-index }}
+          path: out.enc

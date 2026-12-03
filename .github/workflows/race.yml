@@ -1,5 +1,7 @@
 name: race
 on:
+  push:
+    branches: [none]
   workflow_dispatch:
     inputs:
       repos:
